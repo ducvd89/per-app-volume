@@ -78,6 +78,8 @@ final class Router: ObservableObject {
     /// What we last told the driver to report as its latency.
     private var lastLatency: (virt: AudioObjectID, frames: Int)?
     private var stopWork: DispatchWorkItem?
+    /// Until when the outputs play although nothing uses the virtual device yet (see `warmUp`).
+    private var warmUntil = Date.distantPast
     private var napBlocker: NSObjectProtocol?
     /// Real output devices seen so far (nil until the first scan), to detect newly plugged-in ones.
     private var knownUIDs: Set<String>?
@@ -316,6 +318,26 @@ final class Router: ObservableObject {
         audioQueue.async {
             guard let virt = self.qVirtual else { return }
             CA.set(virt, kAudioDevicePropertyMute, scope: kAudioObjectPropertyScopeOutput, UInt32(m ? 1 : 0))
+        }
+    }
+
+    /// Gets the outputs playing before this app plays a sound of its own on the virtual device (the
+    /// feedback of a volume slider). They normally start when the virtual device does, and that is after
+    /// the sound began: with nothing else playing, its start would be lost while the device opens.
+    /// `then` runs on the main thread. False: the sound wouldn't be heard the way apps are (no driver, no
+    /// output device, or a call, where apps play straight to the device), so it shouldn't be played.
+    func warmUp(_ then: @escaping (Bool) -> Void) {
+        audioQueue.async {
+            var ready = false
+            if self.qVirtual != nil, self.qTarget != nil, !self.qReleased, self.qCallState == .none {
+                let time: TimeInterval = 1
+                self.warmUntil = Date().addingTimeInterval(time)
+                self.restartEngineIfNeeded(force: false)
+                ready = PAVEngineIsRunning()
+                // If the sound never starts, nothing else would tell us to stop the outputs again.
+                audioQueue.asyncAfter(deadline: .now() + time + 0.05) { self.restartEngineIfNeeded(force: false) }
+            }
+            self.onMain { then(ready) }
         }
     }
 
@@ -934,7 +956,7 @@ final class Router: ObservableObject {
         defer {
             if !MicMonitor.hasProcessAPI, PAVEngineIsRunning() != wasRunning { audioQueue.async { [weak self] in self?.mic.refresh() } }
         }
-        if virtualIsRunning() {
+        if virtualIsRunning() || Date() < warmUntil {
             stopWork?.cancel(); stopWork = nil
             if force || !PAVEngineIsRunning() {
                 expectArrivalLevel()   // AirPods report their level while the stream starts

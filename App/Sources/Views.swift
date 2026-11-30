@@ -53,7 +53,7 @@ struct PopoverView: View {
                 Spacer()
                 StatusDot(state: router.state)
             }
-            MasterRow(router: router)
+            MasterRow(router: router, changed: { store.playFeedback() })
             if router.inCall, let t = router.target {
                 Label("In a call\(router.callUsers.map { " (\($0.joined(separator: ", ")))" } ?? ""): playing straight to \(t.name). Per-app volumes and outputs are paused.",
                       systemImage: "phone.fill")
@@ -127,6 +127,8 @@ struct StatusDot: View {
 
 struct MasterRow: View {
     @ObservedObject var router: Router
+    /// The slider was let go.
+    var changed: () -> Void
     @StateObject private var st = MasterState()
 
     var body: some View {
@@ -138,8 +140,10 @@ struct MasterRow: View {
                     .frame(width: 18)
             }
             .buttonStyle(.borderless)
-            Slider(value: Binding(get: { st.value }, set: { st.value = $0; router.setMasterVolume(Float($0)) }), in: 0...1)
-                .controlSize(.small)
+            Slider(value: Binding(get: { st.value }, set: { st.value = $0; router.setMasterVolume(Float($0)) }), in: 0...1) { editing in
+                if !editing { changed() }
+            }
+            .controlSize(.small)
             Text("\(Int((st.value * 100).rounded()))%").font(.system(size: 10).monospacedDigit())
                 .foregroundStyle(.secondary).frame(width: 32, alignment: .trailing)
         }
@@ -183,7 +187,9 @@ struct AppRow: View {
                     var v = newV
                     if abs(v - 1) < 0.04 { v = 1 }        // detent at 100 %
                     store.setVolume(v, for: targets)
-                }), in: 0...2)
+                }), in: 0...2) { editing in
+                    if !editing { store.playFeedback(volume: store.volume(app.key), output: store.output(app.key)) }
+                }
                 .controlSize(.mini)
                 .disabled(muted)
                 MeterBar(level: muted ? 0 : app.peak)
@@ -319,7 +325,12 @@ struct BulkBar: View {
                 Slider(value: Binding(get: { bulk.v }, set: { v in
                     bulk.v = abs(v - 1) < 0.04 ? 1 : v
                     store.setVolume(bulk.v, for: keys)
-                }), in: 0...2).controlSize(.mini)
+                }), in: 0...2) { editing in
+                    // On the output the selected apps share, if they do.
+                    let outputs = Set(keys.map { store.output($0) })
+                    if !editing, !allMuted { store.playFeedback(volume: bulk.v, output: outputs.count == 1 ? outputs.first! : nil) }
+                }
+                .controlSize(.mini)
                 Text("\(Int((bulk.v * 100).rounded()))%").font(.system(size: 10).monospacedDigit()).frame(width: 34, alignment: .trailing)
             }
         }
@@ -337,6 +348,7 @@ struct SettingsView: View {
     @ObservedObject var updater: Updater
     @AppStorage("hotKeyEnabled") private var hotKeyEnabled = true
     @AppStorage("hotKeyPreset") private var hotKeyPreset = HotKeyPreset.all[0].id
+    @AppStorage(FeedbackSound.defaultsKey) private var volumeFeedback = true
     @StateObject private var login = LoginState()
 
     var body: some View {
@@ -355,6 +367,9 @@ struct SettingsView: View {
                     ForEach(HotKeyPreset.all) { Text($0.title).tag($0.id) }
                 }
                 .disabled(!hotKeyEnabled)
+                Toggle("Play feedback after dragging a volume slider", isOn: $volumeFeedback)
+                Text("A click on a slider always plays it, so you can hear a level without changing it.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section("Output Device") {
                 Picker("Switching", selection: $router.mode) {

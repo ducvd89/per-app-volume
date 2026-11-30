@@ -149,6 +149,36 @@ final class AppStore: ObservableObject {
         persist()
     }
 
+    // MARK: Volume feedback
+
+    /// The level and the output (device UID, "" = the main one) the feedback sound is played with: this
+    /// app's own entry in the tables sent to the driver, while the sound plays.
+    private var preview: (gain: Float, output: String)?
+    private var previewEnd: DispatchWorkItem?
+    private let feedback = FeedbackSound()
+
+    /// Plays the feedback sound the way an app at this volume on this output (nil: the main one) sounds.
+    /// The defaults are the master volume alone. Call when a slider is let go: after a click always,
+    /// after a drag if the user wants that.
+    func playFeedback(volume: Double = 1, output: String? = nil) {
+        let click = SliderPress.wasClick
+        guard click || FeedbackSound.afterDrag else { return }
+        previewEnd?.cancel()   // the end of an earlier sound must not take this one's entry away
+        preview = (Float(max(0, min(2, volume))), output ?? "")
+        push()   // on the audio queue before the warm-up below: the driver has the entry when the sound starts
+        router.warmUp { [weak self] ready in
+            guard let self else { return }
+            if ready { self.feedback.play() }
+            feedbackLog.log("\(click ? "click" : "drag"): \(ready ? "played" : "not played (no output, or a call)") at \(volume)")
+            // Our entry goes once the sound is over (and out of the buffers): an output of its own would
+            // otherwise keep that device playing whenever anything plays.
+            self.previewEnd?.cancel()
+            let end = DispatchWorkItem { [weak self] in self?.preview = nil; self?.push() }
+            self.previewEnd = end
+            DispatchQueue.main.asyncAfter(deadline: .now() + (ready ? self.feedback.duration + 1 : 0), execute: end)
+        }
+    }
+
     private func persist() {
         let d = UserDefaults.standard
         d.set(volumes, forKey: "appVolumes")
@@ -239,6 +269,11 @@ final class AppStore: ObservableObject {
         for a in apps {
             let g = gain(a.key), out = outputs[a.key] ?? ""
             for p in a.pids { table[String(p)] = g; if routing { wants[String(p)] = out } }
+        }
+        // The feedback sound, which this process plays: treated like the app whose volume was changed.
+        if let p = preview {
+            table[String(ownPID)] = p.gain
+            if routing { wants[String(ownPID)] = p.output }
         }
         // Apps with a saved volume or output, so they start with it instead of at 100% on the main output
         // until the next poll: by bundle ID (the driver matches new clients and their helpers against it)

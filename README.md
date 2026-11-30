@@ -55,6 +55,7 @@ The panel lists the apps that are playing audio. Each one has a slider, a mute b
 | Change several apps at once | ⌘-click or ⇧-click the rows, then use the bar that appears at the top |
 | Pin an app to the top, hide it or reset it to 100% | Right-click its row |
 | Change the master volume | Use the keyboard volume keys as usual, or the slider at the top of the panel |
+| Hear a volume | Click its slider, or let go of it after dragging: a short sound plays at that level |
 | Pick the output device | Click the device name at the top of the panel |
 
 Quitting the app sends audio back to your real device.
@@ -65,6 +66,10 @@ Quitting the app sends audio back to your real device.
 
 - 0 to 200% and mute for each app.
 - Volumes are remembered by bundle ID and applied from the first sound an app makes when it comes back.
+- Clicking a slider, or letting go of it after a drag, plays the macOS volume sound the way that app sounds
+  now: at its volume, on its output device, under the master volume. So you can set a level while the app is
+  silent. The sound after a drag can be turned off in Settings; a click always plays it. It doesn't play
+  during a call, when per-app volumes are paused.
 - Windows programs run by Wine (CrossOver, Whisky, Game Porting Toolkit…) have no bundle ID. When no Mac app
   stands for them, they are remembered by the name of their `.exe`.
 - Helper processes are grouped under their app: Chrome Helper under Chrome, WebKit under Safari, game launchers

@@ -208,6 +208,16 @@ do {
     check(!UpdateLogic.canReplace(bundlePath: "/usr/local/bin/tool", writable: all), "not an app bundle")
 }
 
+print("volume feedback")
+do {
+    let down = NSPoint(x: 400, y: 900)
+    check(SliderPress.isClick(from: down, to: down), "released where it was pressed: a click")
+    check(SliderPress.isClick(from: down, to: NSPoint(x: 402, y: 901)), "a hand that isn't perfectly still: a click")
+    check(!SliderPress.isClick(from: down, to: NSPoint(x: 430, y: 900)), "released somewhere else: a drag")
+    check(!SliderPress.isClick(from: down, to: NSPoint(x: 400, y: 897)), "moved off sideways and let go: a drag")
+    check(!SliderPress.isClick(from: nil, to: down), "no press seen: the setting decides, like after a drag")
+}
+
 print("constants shared with the driver")
 do {
     check(kPropClients == 0x6170_636C && kPropVolumes == 0x6170_766C && kPropLatency == 0x6170_6C74, "property selectors")

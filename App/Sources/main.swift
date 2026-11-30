@@ -38,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         hosting.sizingOptions = [.preferredContentSize]
         popover.contentViewController = hosting
 
+        SliderPress.watch()
         HotKey.shared.onPress = { [weak self] in self?.togglePopover(nil) }
         applyHotKey()
         NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
